@@ -28,7 +28,7 @@ r = 3.75 cm, L = 19.4 cm (Lab 5).
 | Range ±ω_max | ±286.5 deg/s (raw at its 16-bit limit) |
 | Resolution Δ = raw → deg/s factor | 0.0087 deg/s |
 | Noise σ | 0.079 deg/s |
-| Scale-factor error CCW / CW | +7.3 / +7.5 % (vs encoder heading) |
+| Scale-factor error CCW / CW | +7.1 / +7.6 % (vs encoder heading) |
 | Positive rotation | CCW |
 
 On the robot one loop took ~136 ms (TRIK Studio runs the blocks as Python), not ~10 ms, and `read()[3]` counts
