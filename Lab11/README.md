@@ -11,7 +11,7 @@ Same program and controller as Lab 10 (digits **"46"**), the course now comes fr
 | `calib_check.txt` | calibration check: `STATIC = 1` (motors off, K = 1), 60 s at rest |
 | `cf_098.txt`, `cf_050.txt`, `cf_002.txt` | logs of the three runs, unchanged from the robot |
 | `robotics_lab11_240046.ipynb` | calibration check, recomputation, course plots, trajectories (robot estimate and gyro path), comparison table, what-if K, analysis |
-| videos | links at the end of this file |
+| `1.MOV`, `2.MOV`, `3.MOV` | videos of runs 1–3 (K = 0.98, 0.5, 0.02) |
 
 ## Program
 
@@ -51,4 +51,5 @@ own estimates end 0.4–1.8 cm from the last waypoint.)
   only fix the course, and only for times shorter than τ.
 - Choice: K ≈ 0.98–0.99. A fixed K trusts the encoders the same when they slip; the Kalman filter (Week 12) adapts this.
 
-Videos of the three runs: *links to be added*.
+Videos of the three runs: [1.MOV](1.MOV) (run 1, K = 0.98), [2.MOV](2.MOV) (run 2, K = 0.5),
+[3.MOV](3.MOV) (run 3, K = 0.02).
