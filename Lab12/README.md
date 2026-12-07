@@ -10,7 +10,7 @@ guess) and **T3** (biased gyro) are done by replay of the baseline log (allowed 
 |---|---|
 | `kalman_filter.qrs` | TRIK Studio program. All filter settings are in the first block (`RUN`, `k2`, `q`, `R_grow`, `N2`, `sb2`, `R_const`, `P22_0`, `theta0`, `use_bias`, `extra_bias`, `pause_node`). |
 | `kf_base1.txt`, `kf_base2.txt` | logs of the two baseline runs, unchanged from the robot |
-| `robotics_lab12_240046.ipynb` | EKF replay (checked against the robot), route / innovation / P22 / K plots, T1 and T3, summary, answers |
+| `robotics_lab12_240046.ipynb` | EKF replay (checked against the robot), route / innovation / P22 / K plots, T1 and T3, summary |
 
 ## Program
 
@@ -48,4 +48,18 @@ Both runs reached all 14 waypoints in ~70 s (one step every ~124 ms). My replay 
 - Q and R are consistent (95–97 % inside the bound). K falls from ~1 to 0.12 because R grows with t².
 - First test runs (not used): the tick measured in 2 s was 4.3 % wrong in one run, and the 0.2-s stop outside the loop
   missed 1–8° of turning per waypoint. Fixed tick and a stop with the EKF running solved both.
-- T1 and T3 are replays of run 1 (allowed by the task). Answers to questions 1–5 are at the end of the notebook.
+- T1 and T3 are replays of run 1 (allowed by the task).
+
+## Questions
+
+1. **T2/T2b – why fix the wheel radius instead of a larger q?** A larger q only makes the filter believe the gyro more.
+   The encoders are still wrong every step (the distance too) and the heading gets noisier. As kalmanfilter.net says,
+   raising q hides a bad model; the real fix is a correct model.
+2. **T3 – why can't R fix a biased gyro?** R is for random noise around the truth. A bias pushes the same way every step,
+   so the filter follows it, only faster or slower. Fix: add the bias to the state, `x = [x, y, θ, b]`.
+3. **T4 – Q for slip and a turn by hand?** Two parts: the travel part (slip) plus a small time part `q_t·Δt`, so P22 also
+   grows at rest. Or make Q bigger when the innovation jumps outside ±2√S.
+4. **T1 – what is P0?** How unsure I am about the start. Too small → K ≈ 0, the filter ignores the gyro and keeps the
+   wrong start heading for a long time.
+5. **Which digits are hard?** Encoders: digits with many turns and U-turns (my 4 has two 180° turns), because every turn
+   adds slip. Gyro: long digits / long run time (8, 0, 6), because the bias error grows with time.
