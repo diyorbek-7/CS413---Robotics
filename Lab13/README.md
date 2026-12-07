@@ -31,8 +31,14 @@ A drive waypoint is reached when `rho < 3 cm` (timeout 20 s). `RUN = 1`: digits 
 
 ## 2. Stability analysis
 
-Derivation in the notebook, section 1. Polar kinematics: $\dot\rho = -v\cos\alpha$, $\dot\alpha = v\sin\alpha/\rho - \omega$, $\dot\beta = -v\sin\alpha/\rho$.
-With $v = k_\rho\rho$, $\omega = k_\alpha\alpha + k_\beta\beta$ and linearized at the goal:
+**Polar kinematics.** From $\dot x = v\cos\theta$, $\dot y = v\sin\theta$, $\dot\theta = \omega$ with $\Delta x = \rho\cos(\alpha + \theta)$, $\Delta y = \rho\sin(\alpha + \theta)$:
+$\dot\rho = (\Delta x\,\dot{\Delta x} + \Delta y\,\dot{\Delta y})/\rho = -v\cos\alpha$; the bearing $\alpha + \theta$ turns at $v\sin\alpha/\rho$, so
+$\dot\alpha = v\sin\alpha/\rho - \omega$; and $\beta = \theta_g - (\alpha + \theta)$ gives $\dot\beta = -v\sin\alpha/\rho$.
+
+**Closed loop.** With $v = k_\rho\rho$, $\omega = k_\alpha\alpha + k_\beta\beta$ the $1/\rho$ cancels ($v/\rho = k_\rho$):
+$\dot\rho = -k_\rho\rho\cos\alpha$, $\dot\alpha = k_\rho\sin\alpha - k_\alpha\alpha - k_\beta\beta$, $\dot\beta = -k_\rho\sin\alpha$.
+
+**Linearized at the goal** ($\sin\alpha \approx \alpha$, $\cos\alpha \approx 1$), $\det(\lambda I - A) = (\lambda + k_\rho)(\lambda^2 + (k_\alpha - k_\rho)\lambda - k_\rho k_\beta)$:
 
 $$A = \begin{bmatrix}-k_\rho & 0 & 0\\ 0 & -(k_\alpha - k_\rho) & -k_\beta\\ 0 & -k_\rho & 0\end{bmatrix},\qquad
 \lambda_1 = -k_\rho,\quad \lambda_{2,3} = \frac{-(k_\alpha - k_\rho) \pm \sqrt{(k_\alpha - k_\rho)^2 + 4k_\rho k_\beta}}{2}$$
@@ -41,7 +47,7 @@ $$A = \begin{bmatrix}-k_\rho & 0 & 0\\ 0 & -(k_\alpha - k_\rho) & -k_\beta\\ 0 &
 
 | | r [m] | B [m] | $K_m$ [rad/s per %] | $c_v = rK_m$ [m/s per %] | $c_\omega = 2rK_m/B$ [rad/s per %] |
 |---|---|---|---|---|---|
-| 2D model | 0.028 | 0.154 | 0.098 (measured in the model) | 0.00274 | 0.0356 |
+| 2D model | 0.028 | 0.154 | 0.098 (measured in the model with a first run) | 0.00274 | 0.0356 |
 | real robot | 0.042 | 0.194 | 0.109 (Lab 5: 12.1 V / (100 $k_e$), lifted wheels) | 0.00458 | 0.0472 |
 
 **My gain sets** (robot units [1/s]; TRIK = $k_\rho$ [%/m], $k_\alpha$, $k_\beta$ [%/rad]):
@@ -69,25 +75,25 @@ stability (set D). $K_m$ multiplies every gain, so it cancels out of all three c
 ## 4. Time constants from the logs
 
 Fit of $\ln\rho$ and $\ln\lvert\beta\rvert$ against $t$ on the last 25 cm of each drive segment (notebook section 3). The prediction uses
-$K_m$ measured in the same log (wheel speed / power while driving), because the gains really acting are the designed ones × $K_{m,meas}/K_{m,prog}$.
+$K_m$ measured in the same log (wheel angle / (power × time) while driving), because the gains really acting are the designed ones × $K_{m,meas}/K_{m,prog}$.
 
-| | loop | $K_m$ program / measured | $1/\lvert\lambda_1\rvert$ | τ_ρ digits (median, 14 segments) | τ_ρ pose step | $1/\lvert\lambda_{2,3}\rvert$ | τ_β pose step | β overshoot past 0 |
-|---|---|---|---|---|---|---|---|---|
-| 2D model | 10 ms | 0.098 / 0.094 | 1.74 s | 1.68 s | 1.76 s | 1.74, 1.30 s | 2.03 s | 0° |
-| real robot | 152 ms | 0.109 / 0.139 | 1.31 s | 0.57 s | 0.81 s | 1.31, 0.98 s | — (β crosses 0) | 25° |
+| | loop | $K_m$ program / measured | $1/\lvert\lambda_1\rvert$ | τ_ρ measured (median, 14 segments) | $1/\lvert\lambda_{2,3}\rvert$ | τ_β measured (pose step) | β overshoot past 0 |
+|---|---|---|---|---|---|---|---|
+| 2D model | 10 ms | 0.098 / 0.096 | 1.70 s | 1.68 s | 1.70, 1.28 s | 2.03 s | 0° |
+| real robot | 152 ms | 0.109 / 0.146 | 1.25 s | 0.57 s | 1.25, 0.94 s | — (β grows past 0) | 25° |
 
-- **2D model:** ρ matches $1/\lvert\lambda_1\rvert$ within 3 %. β decays ~17 % slower than the slow eigenvalue, because two modes (−0.6, −0.8) add up and the fit starts before the fast one has died out.
+- **2D model:** ρ matches $1/\lvert\lambda_1\rvert$ within 1 %. β decays ~19 % slower than the slow eigenvalue, because two modes (−0.6, −0.8) add up and the fit starts before the fast one has died out.
 - **Real robot:** ρ falls about twice as fast as predicted near the goal. The dead-zone push (+10 % on each wheel) works like an extra constant speed ≈ $rK_m\cdot 10$ ≈ 6 cm/s, which is as big as $k_\rho\rho$ when ρ ≈ 8 cm, so the approach is no longer exponential. β is not a decaying exponential at all: it overshoots zero by 25° (heading 32° past −90° at 3 cm). The real heading loop is less damped than $A$ predicts.
 
 ## 5. Assumptions of §3 on the real robot
 
 | Assumption | Check on the real robot | Holds? |
 |---|---|---|
-| Motor dynamics neglected | $T_m$ = 0.13 s (Lab 5): motor pole 7.7 1/s vs fastest closed-loop pole 0.8 × 0.139/0.109 = 1.0 1/s (ratio ~7). But the steering loop itself has gain $k_\alpha$ ≈ 2.6 1/s and sees the motor lag plus the held command (~0.2 s in total, $k_\alpha \cdot 0.2$ ≈ 0.5) | **partly**: poles are well separated, but the extra lag removes damping (β overshoot 25°, heading 32° past the goal). A model with $T_m$ and the 152 ms hold gives part of this (−103° instead of −122°) |
+| Motor dynamics neglected | $T_m$ = 0.13 s (Lab 5): motor pole 7.7 1/s vs fastest closed-loop pole 0.8 × 0.146/0.109 = 1.07 1/s (ratio ~7). But the steering loop itself has gain $k_\alpha$ ≈ 2.7 1/s and sees the motor lag plus the held command (~0.2 s in total, $k_\alpha \cdot 0.2$ ≈ 0.5) | **partly**: poles are well separated, but the extra lag removes damping (β overshoot 25°, heading 32° past the goal). A model with $T_m$ and the 152 ms hold gives part of this (−103° instead of −122°) |
 | Linearization is local | wheels at the 25 % limit while ρ > ~0.2 m, and in the pose step one wheel stayed at the limit until 2 cm (large α and β ask for a lot of steering). Scaling both wheels keeps the path, only time stretches | **only near the goal**: the eigenvalues only describe the last ~20 cm |
-| Continuous time | loop 152 ms (slower than the 10–20 ms of the lecture): $\lvert\lambda\rvert_{max}\,dt$ = 1.0 × 0.152 = 0.15 | **yes for the eigenvalues** (0.15 < 1), but it adds to the lag above |
+| Continuous time | loop 152 ms (slower than the 10–20 ms of the lecture): $\lvert\lambda\rvert_{max}\,dt$ = 1.07 × 0.152 = 0.16 | **yes for the eigenvalues** (0.16 < 1), but it adds to the lag above |
 | Perfect pose | the controller drives the **EKF** pose: it says (1.19, 1.01) at F′ and (1.19, 0.01, −93°) at B′. Wheel slip moves x, y without the encoders seeing it (the gyro only corrects the heading) | **partly**: the robot reaches the *estimated* pose; the true end pose was not measured by hand (see the video) |
-| Motor model (not in §3) | $K_m$ on the floor 0.139 vs 0.109 from Lab 5 (lifted): every gain is 28 % larger, time constants 28 % shorter, the three conditions do not change. Floor friction is not in the model; the `DZ = 10 %` push makes the approach faster than exponential | **no**: $K_m$ and friction are different on the floor |
+| Motor model (not in §3) | $K_m$ on the floor 0.146 vs 0.109 from Lab 5 (lifted): every gain is 34 % larger, time constants 25 % shorter, the three conditions do not change. Floor friction is not in the model; the `DZ = 10 %` push makes the approach faster than exponential | **no**: $K_m$ and friction are different on the floor |
 
 ## 6. Waypoints for "46" and the sharp corners
 
@@ -126,7 +132,7 @@ next goal behind it ($\lvert\alpha\rvert$ up to 118°, outside the strong-stabil
 
 The last point of the digits is a drive point (no turn after it), so the robot stops with the heading it has at 3 cm (−21°).
 
-**Conclusion.** The stability analysis predicts the 2D model almost exactly: time constants within 3–17 %, and all four gain sets
+**Conclusion.** The stability analysis predicts the 2D model almost exactly: time constants within 1–19 %, and all four gain sets
 behave as their eigenvalues and margins say. On the real robot the conditions still hold (they don't depend on $K_m$), and the robot is
 stable and reaches every pose. But the motion is less damped and faster near the goal than predicted, because of three things the linear
 model leaves out: the floor motor gain, the friction push, and the lag of motor + 152 ms loop. Better: a faster loop (log less often)
