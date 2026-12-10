@@ -8,36 +8,44 @@ guess) and **T3** (biased gyro) are done by replay of the baseline log (allowed 
 
 | File | Content |
 |---|---|
-| `kalman_filter.qrs` | TRIK Studio program (simple version). All filter settings are in the first block (`k2`, `q`, `R_mode`, `N2`, `sb2`, `R_const`, `P22_0`, `theta0`, `bias_on`, `extra_bias`, `pause_node`). |
+| `kalman_filter.qrs` | TRIK Studio program, made from the professor's template `Trajectory_Kalman_filter.qrs` (route "46"). |
 | `kalman_filter_old.qrs` | my first, longer program. **The two logs were recorded with this one.** |
 | `kf_base1.txt`, `kf_base2.txt` | logs of the two baseline runs (old program), unchanged from the robot |
 | `robotics_lab12_240046.ipynb` | EKF replay (checked against the robot), route / innovation / P22 / K plots, T1 and T3, summary |
 
 ## Program
 
-`kalman_filter.qrs` (simple version), one block per job:
+`kalman_filter.qrs` is the professor's template `Trajectory_Kalman_filter.qrs` with only these changes:
 
-1. Settings block: filter settings, robot (r, B), route, start values.
-2. Clear the encoders, **2 s at rest**: gyro bias `b0` = mean rate.
-3. For each waypoint, every 10 ms:
-   - **encoders:** `d_l, d_r` → `Δs = (d_r + d_l)/2`, `Δθ = (d_r − d_l)/B`
-   - **gyro:** `z += (ω − b0)·dt` (dt from `time()`)
-   - **EKF** (README §2, only the 3rd column of P because `H = [0 0 1]`):
-     - predict: `x += Δs·cos θ`, `y += Δs·sin θ`, `θ += Δθ`, `P02, P12, P22` with
-       `Q: σθ² = k2·(|dr|+|dl|)/B² (+ q)`, `σsθ = k2·(|dr|−|dl|)/(2B)`
-     - update: `ν = wrap(z − θ)`, `S = P22 + R`, `R = N²·t + σb²·t²`, `K = P22/S`, `θ += K·ν`
-   - **steering:** distance and heading error to the waypoint; forward power `(40·d + 10)·cos⁴`, turn power
-     `20·atan(2·error)`; next waypoint within **5 cm**. `pause_node` = stop 5 s there.
-   - **log**, one line per step: `enc_l, enc_r, gyro, t, x, y, course, P22, innov, S, K, i` (i = 0: calibration).
+| Block | Template | Mine |
+|---|---|---|
+| start block | `X_ref = {0.5, 0.5, 0, 0}`, `Y_ref = {0, 0.5, 0.5, 0}` (square) | the 14 waypoints of "46" (below) |
+| outer loop | `i < 4` | `i < 14` |
+| inner loop | `(distance > threshold) and (abs(courseAngle) > threshold)` | `distance > threshold` |
+| start block | `r = 0.028`, `B = 0.154` | same (simulator), comment: real robot `r = 0.042`, `B = 0.194` |
 
-Tested in the TRIK simulator: all 14 waypoints, clean "46".
+Why the inner loop changed: with `and` the loop also ends as soon as the robot faces the point
+(`|courseAngle| < 0.05`), so it goes to the next waypoint 20–80 cm too early (checked with a simple robot model).
+With `distance > threshold` every waypoint is reached within 5 cm.
 
-**Note:** the two baseline logs were recorded with my first program, `kalman_filter_old.qrs`. It has the same EKF,
-the same Q, R, P0 and the same route; it differed in the steering (turn on the spot, then drive, 0.4 s stop at each
-waypoint) and in the gyro time (gyro timestamp, 256 µs per tick), and its log has an extra column `ts`.
-The notebook replays those logs.
+How the program works (template):
+1. Clear encoders E3, E4, delete the old log, start values: `x = y = course = 0`, `P02 = P12 = 0`, `P22 = 0.0001`,
+   `Q = 0.0004`, `R = 0.000025` (constant per step).
+2. For each waypoint, every 5 ms:
+   - **gyro:** `course_gyro += gyro·dt` (dt from `time()`)
+   - **encoders:** `path = (θr + θl)·r/2`, `course_odom = (θr − θl)·r/B`
+   - **EKF:** predict `x += ds·cos(course)`, `y += ds·sin(course)`, `P02, P12`, `P22 += Q`,
+     `course += Δcourse_odom`; update `innov = wrap(course_gyro − course)`, `S = P22 + R`,
+     `x, y, course += (P02, P12, P22)/S·innov`, then `P02, P12, P22` shrink
+   - **steering:** distance and heading error to the waypoint, `control = (30·d + 20)·cos(error) ∓ 50·error`
+     on M4 / M3
+   - **log:** `theta_l, theta_r, gyro, t` to `trajectory_data.txt`
 
-Baseline: `k2 = 5e-5 m`, `N² = 3e-8`, `σb² = 7.6e-7`, `P22_0 = 3e-4`. r = 4.2 cm, B = 19.4 cm (Lab 10).
+**Note:** the two baseline logs (`kf_base1.txt`, `kf_base2.txt`) were recorded with my first program,
+`kalman_filter_old.qrs`: the same EKF equations and route, but Q grows with wheel travel, R grows with time, a 2-s gyro
+bias calibration and turn-then-drive steering. The notebook replays those logs.
+
+Baseline of the logs (old program): `k2 = 5e-5 m`, `N² = 3e-8`, `σb² = 7.6e-7`, `P22_0 = 3e-4`. r = 4.2 cm, B = 19.4 cm (Lab 10).
 
 Route, start A (0, 0) facing +x, cells 0.5 × 1.0 m, cell 2 at +0.7 m. The diagonal moves only bring the robot to a
 digit, so the driven path shows exactly "46":
@@ -81,12 +89,12 @@ Both runs reached all 14 waypoints in ~70 s (one step every ~124 ms). My replay 
 State `x = [x, y, θ]ᵀ`, input from the encoders `Δs = (d_r + d_l)/2`, `Δθ = (d_r − d_l)/B`,
 measurement `z = Σ(ω − b0)·Δt` (gyro heading).
 
-| Step | Equation | In my TRIK program (3rd block of the loop) |
+| Step | Equation | In my TRIK program (EKF block of the loop) |
 |---|---|---|
-| **Predict** 1. state | `x⁻ = f(x, u)`: `x += Δs·cos θ`, `y += Δs·sin θ`, `θ += Δθ` | `x = x + ds * cos(course)` ... |
-| **Predict** 2. covariance | `P⁻ = F·P·Fᵀ + Q` | `P02, P12, P22` lines, `P22 = P22 + sig_th2` |
-| **Update** 3. gain | `K = P⁻·Hᵀ·S⁻¹`, `S = H·P⁻·Hᵀ + R = P22 + R` | `S = P22 + R`, `K = P22 / S` |
-| **Update** 4. state | `x = x⁻ + K·ν`, `ν = wrap(z − θ⁻)` | `innov = course_gyro - course`, `course = course + K * innov` |
+| **Predict** 1. state | `x⁻ = f(x, u)`: `x += Δs·cos θ`, `y += Δs·sin θ`, `θ += Δθ` | `x = x + ds * cos(course)`, `course = course + (course_odom - prev_course_odom)` |
+| **Predict** 2. covariance | `P⁻ = F·P·Fᵀ + Q` | `P02 = P02 - ds * sin(course) * P22`, `P12 = ...`, `P22 = P22 + Q` |
+| **Update** 3. gain | `K = P⁻·Hᵀ·S⁻¹`, `S = H·P⁻·Hᵀ + R = P22 + R` | `S = P22 + R`, gain `P22 / S` |
+| **Update** 4. state | `x = x⁻ + K·ν`, `ν = wrap(z − θ⁻)` | `innov = course_gyro - course`, `course = course + P22 / S * innov` |
 | **Update** 5. covariance | `P = (I − K·H)·P⁻` | `P22 = P22 - P22 / S * P22` (and P02, P12) |
 
 ```math
@@ -104,6 +112,8 @@ R = N^2 t + \sigma_b^2 t^2
 ```
 
 The same equations are in the notebook, function `ekf()` (`# PREDICT` and `# UPDATE` parts).
+The template program uses a constant `Q = 0.0004` and `R = 2.5e-5` per step (the values of question 4); my logs
+used the travel-scaled Q and the growing R written above.
 
 ## Theory questions
 
