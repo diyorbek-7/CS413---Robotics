@@ -8,22 +8,34 @@ guess) and **T3** (biased gyro) are done by replay of the baseline log (allowed 
 
 | File | Content |
 |---|---|
-| `kalman_filter.qrs` | TRIK Studio program. All filter settings are in the first block (`RUN`, `k2`, `q`, `R_grow`, `N2`, `sb2`, `R_const`, `P22_0`, `theta0`, `use_bias`, `extra_bias`, `pause_node`). |
-| `kf_base1.txt`, `kf_base2.txt` | logs of the two baseline runs, unchanged from the robot |
+| `kalman_filter.qrs` | TRIK Studio program (simple version). All filter settings are in the first block (`k2`, `q`, `R_mode`, `N2`, `sb2`, `R_const`, `P22_0`, `theta0`, `bias_on`, `extra_bias`, `pause_node`). |
+| `kalman_filter_old.qrs` | my first, longer program. **The two logs were recorded with this one.** |
+| `kf_base1.txt`, `kf_base2.txt` | logs of the two baseline runs (old program), unchanged from the robot |
 | `robotics_lab12_240046.ipynb` | EKF replay (checked against the robot), route / innovation / P22 / K plots, T1 and T3, summary |
 
 ## Program
 
-1. Clear the encoders, **2 s at rest**: gyro bias `b0` = mean rate. One gyro timestamp tick = 256.0 µs (fixed: measured
-   over 65 s in my first test runs; measuring it in only 2 s gave a 4 % error in the gyro turns).
-2. For each waypoint: turn on the spot, then drive with a P-controller on the heading (Lab 10/11 controller) until the
-   robot is **within 5 cm** of the waypoint (or passed it), then stand still 0.4 s **with the EKF running** (so the turn while
-   braking is counted). `pause_node` = stand still 5 s more there.
-3. EKF every step (README §2, only the 3rd column of P because `H = [0 0 1]`):
-   - predict: `x += Δs·cos θ`, `y += Δs·sin θ`, `θ += Δθ` (encoders), `P02, P12, P22` with
-     `Q: σθ² = k2·(|dr|+|dl|)/B² (+ q)`, `σsθ = k2·(|dr|−|dl|)/(2B)`
-   - update: `z = Σ(ω − b0)·dt`, `ν = wrap(z − θ)`, `S = P22 + R`, `R = N²·t + σb²·t²`, `K = P/S`
-4. Log, one line per step: `theta_l, theta_r, gyro, t, x, y, course, P22, innov` + `S, K, ts, i` (i = 0: calibration).
+`kalman_filter.qrs` (simple version), one block per job:
+
+1. Settings block: filter settings, robot (r, B), route, start values.
+2. Clear the encoders, **2 s at rest**: gyro bias `b0` = mean rate.
+3. For each waypoint, every 10 ms:
+   - **encoders:** `d_l, d_r` → `Δs = (d_r + d_l)/2`, `Δθ = (d_r − d_l)/B`
+   - **gyro:** `z += (ω − b0)·dt` (dt from `time()`)
+   - **EKF** (README §2, only the 3rd column of P because `H = [0 0 1]`):
+     - predict: `x += Δs·cos θ`, `y += Δs·sin θ`, `θ += Δθ`, `P02, P12, P22` with
+       `Q: σθ² = k2·(|dr|+|dl|)/B² (+ q)`, `σsθ = k2·(|dr|−|dl|)/(2B)`
+     - update: `ν = wrap(z − θ)`, `S = P22 + R`, `R = N²·t + σb²·t²`, `K = P22/S`, `θ += K·ν`
+   - **steering:** distance and heading error to the waypoint; forward power `(40·d + 10)·cos⁴`, turn power
+     `20·atan(2·error)`; next waypoint within **5 cm**. `pause_node` = stop 5 s there.
+   - **log**, one line per step: `enc_l, enc_r, gyro, t, x, y, course, P22, innov, S, K, i` (i = 0: calibration).
+
+Tested in the TRIK simulator: all 14 waypoints, clean "46".
+
+**Note:** the two baseline logs were recorded with my first program, `kalman_filter_old.qrs`. It has the same EKF,
+the same Q, R, P0 and the same route; it differed in the steering (turn on the spot, then drive, 0.4 s stop at each
+waypoint) and in the gyro time (gyro timestamp, 256 µs per tick), and its log has an extra column `ts`.
+The notebook replays those logs.
 
 Baseline: `k2 = 5e-5 m`, `N² = 3e-8`, `σb² = 7.6e-7`, `P22_0 = 3e-4`. r = 4.2 cm, B = 19.4 cm (Lab 10).
 
