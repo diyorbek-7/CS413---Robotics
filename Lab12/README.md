@@ -75,3 +75,74 @@ Both runs reached all 14 waypoints in ~70 s (one step every ~124 ms). My replay 
    wrong start heading for a long time.
 5. **Which digits are hard?** Encoders: digits with many turns and U-turns (my 4 has two 180° turns), because every turn
    adds slip. Gyro: long digits / long run time (8, 0, 6), because the bias error grows with time.
+
+## Kalman filter formulas
+
+State `x = [x, y, θ]ᵀ`, input from the encoders `Δs = (d_r + d_l)/2`, `Δθ = (d_r − d_l)/B`,
+measurement `z = Σ(ω − b0)·Δt` (gyro heading).
+
+| Step | Equation | In my TRIK program (3rd block of the loop) |
+|---|---|---|
+| **Predict** 1. state | `x⁻ = f(x, u)`: `x += Δs·cos θ`, `y += Δs·sin θ`, `θ += Δθ` | `x = x + ds * cos(course)` ... |
+| **Predict** 2. covariance | `P⁻ = F·P·Fᵀ + Q` | `P02, P12, P22` lines, `P22 = P22 + sig_th2` |
+| **Update** 3. gain | `K = P⁻·Hᵀ·S⁻¹`, `S = H·P⁻·Hᵀ + R = P22 + R` | `S = P22 + R`, `K = P22 / S` |
+| **Update** 4. state | `x = x⁻ + K·ν`, `ν = wrap(z − θ⁻)` | `innov = course_gyro - course`, `course = course + K * innov` |
+| **Update** 5. covariance | `P = (I − K·H)·P⁻` | `P22 = P22 - P22 / S * P22` (and P02, P12) |
+
+```math
+F = \begin{bmatrix} 1 & 0 & -\Delta s\sin\theta \\ 0 & 1 & \Delta s\cos\theta \\ 0 & 0 & 1 \end{bmatrix},\quad
+Q = G\,\Sigma_u\,G^T,\quad
+G = \begin{bmatrix} \cos\theta & 0 \\ \sin\theta & 0 \\ 0 & 1 \end{bmatrix},\quad
+\Sigma_u = \begin{bmatrix} \sigma_s^2 & \sigma_{s\theta} \\ \sigma_{s\theta} & \sigma_\theta^2 \end{bmatrix},\quad
+H = \begin{bmatrix} 0 & 0 & 1 \end{bmatrix}
+```
+
+```math
+\sigma_\theta^2 = \frac{k^2(|d_r| + |d_l|)}{B^2},\qquad
+\sigma_{s\theta} = \frac{k^2(|d_r| - |d_l|)}{2B},\qquad
+R = N^2 t + \sigma_b^2 t^2
+```
+
+The same equations are in the notebook, function `ekf()` (`# PREDICT` and `# UPDATE` parts).
+
+## Theory questions
+
+**1. Equations and matrices.** Predict: (1) `x⁻ = f(x, u)`, (2) `P⁻ = F·P·Fᵀ + Q`. Update: (3) `K = P⁻Hᵀ S⁻¹`,
+(4) `x = x⁻ + K(z − Hx⁻)`, (5) `P = (I − KH)P⁻`. F, Q and H are given above. F is the Jacobian of the motion
+(`∂f/∂x`); it changes every step because the motion has sin and cos, so this is an EKF. Q comes from wheel slip
+(each wheel has variance `k²·|d|`) and is zero at rest. `H = [0 0 1]` because the gyro measures only θ.
+**−Δs·sin θ** is `∂x⁺/∂θ`: a heading error δθ moves the x position by `−Δs·sin θ·δθ` while the robot drives Δs.
+Example: 1 m driving north (θ = 90°) with a 1° heading error puts x 1.7 cm off. It turns heading uncertainty into
+position uncertainty.
+
+**2. Three covariance entries.** With `H = [0 0 1]`: `S = P22 + R` and `K = [P02, P12, P22]ᵀ / S`, so the gain needs
+only the 3rd column of P. The update `P − K·H·P` subtracts `(3rd column)(3rd row)/S`, so P00, P01 and P11 never
+affect the estimate, and the program skips them. The gyro still corrects x and y: `x += (P02/S)·ν`,
+`y += (P12/S)·ν`. P02 and P12 are the correlation between the heading error and the position error, built up in the
+prediction by `−Δs·sin θ·P22` and `Δs·cos θ·P22`. If the gyro shows the heading was wrong while driving, the filter
+knows in which direction x and y drifted and corrects them too.
+
+**3. Kalman gain and covariance update.** For any gain K: `P = (I − KH)P⁻(I − KH)ᵀ + K R Kᵀ`. Set the derivative of
+the trace to zero:
+
+```math
+\frac{\partial\,\mathrm{tr}(P)}{\partial K} = -2\,P^- H^T + 2\,K\,(H P^- H^T + R) = 0
+\;\;\Rightarrow\;\; K = P^- H^T S^{-1},\quad S = H P^- H^T + R
+```
+
+Scalar case: `p = (1 − K)²p⁻ + K²R` → `dp/dK = 0` → `K = p⁻/(p⁻ + R)`. Putting this K back:
+`p⁺ = (1 − K)²p⁻ + K²R = (1 − K)p⁻`, because `K·R = (1 − K)·p⁻`. So the uncertainty shrinks by the factor (1 − K).
+It does not depend on z: P and K depend only on Q, R, F and H (the noise sizes and the model), never on the
+measured value. z only moves the estimate; P could be computed before the run.
+
+**4. Steady state, q = 4e-4, R = 2.5e-5.** In steady state the predicted variance repeats:
+`P⁻ = (1 − K)P⁻ + q = P⁻R/(P⁻ + R) + q` → `P⁻² − qP⁻ − qR = 0`:
+
+```math
+P_{22}^- = \frac{q + \sqrt{q^2 + 4qR}}{2} = \frac{4\cdot10^{-4} + 4.47\cdot10^{-4}}{2} = 4.24\cdot10^{-4}\ \mathrm{rad^2},\qquad
+K_\theta = \frac{P_{22}^-}{P_{22}^- + R} = 0.944
+```
+
+and after the update `P22⁺ = K·R = 2.36·10⁻⁵ rad²`. Dividing by R: `p = P⁻/R = (q/R + √((q/R)² + 4q/R))/2`
+and `K = p/(p + 1)`, so K depends only on `q/R` (here 16). Multiplying both noises by the same factor scales P but
+leaves K unchanged: only the ratio of trust between the model and the gyro matters.
