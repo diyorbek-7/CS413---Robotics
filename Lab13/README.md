@@ -4,9 +4,8 @@ Diyorbek Shokirov, 240046 — CSC 413 Robotics, Week 13
 
 | File | Content |
 |---|---|
-| `move_to_pose_sim.qrs` | program for the 2D model, digits "46" |
+| `move_to_pose_sim.qrs` | program for the 2D model |
 | `move_to_pose_real.qrs` | program for the real robot (same blocks, only r, B, gyro sign, motor gain, dead zone and power limit differ) |
-| `move_to_pose_sim_old.qrs`, `move_to_pose_real_old.qrs` | my first, longer version with the same math. **All logs here were recorded with it.** |
 | `robotics_lab13_240046.ipynb` | notebook: eigenvalues and conditions, the four gain sets, time constants, waypoints, real run; runs top to bottom on the logs |
 | `sim_logs/` | 2D-model logs: `pose_A..D_*.txt` (one pose step, four gain sets), `digits_turn.txt`, `digits_bisector.txt` |
 | `lab13_run1.txt`, `lab13_run2.txt` | real robot, final gains: digits "46" and the pose step |
@@ -28,15 +27,7 @@ uL, uR += DZ * sgn(u)                                           -- floor frictio
 
 The gains are written in **robot units** in the first block; `cv = r*Km` and `cw = 2*r*Km/B` turn them into motor power.
 Two waypoints at the same place mean *turn on the spot* (P controller on the heading error, 18–30 %, done below 0.1 rad).
-A drive waypoint is reached when `rho < 3 cm` (timeout 20 s).
-
-**Blocks:** Settings → Route 46 → Calibration (2 s at rest) → Gyro bias → for each pose: Odometry → Gyro angle →
-Kalman filter → rho, alpha, beta → *Move to pose* or *Turn on the spot* → motors → log.
-
-**Old and new program:** the `_old` files choose the experiment with `RUN`: `RUN = 1` digits "46", `RUN = 2` pose step
-A (0, 0, 0°) → B′ (1.2, 0, −90°), `RUN = 3` digits with bisector corners. The new files are a simpler layout of the same
-controller, EKF, gains, route and log columns, for the digits (the pose-step route is in a comment in the route block).
-In the 2D model both drive the same path (difference below 1 mm). The new real-robot file was not run on the robot yet.
+A drive waypoint is reached when `rho < 3 cm` (timeout 20 s). `RUN = 1`: digits "46", `RUN = 2`: pose step A (0, 0, 0°) → B′ (1.2, 0, −90°), `RUN = 3`: digits with bisector corners.
 
 ## 2. Stability analysis
 
